@@ -1,0 +1,33 @@
+-- ============================================
+-- Rule Name: VPN Brute Force - Multiple Failed Login Attempts
+-- MITRE ATT&CK: T1110.001 - Brute Force: Password Guessing
+-- Severity: High
+-- Data Source: VPN Gateway logs (syslog via SC4S)
+-- Description: Detects 5 or more failed VPN authentication attempts
+--              from the same source IP within a 10-minute window.
+--              Since VPN is the gateway to the internal network
+--              (intranet, servers), brute force here is a high-value
+--              target for attackers.
+-- ============================================
+
+SELECT 
+    sourceip AS "Source IP",
+    username AS "Attempted Username",
+    COUNT(*) AS "Failed Attempt Count",
+    MIN(devicetime) AS "First Attempt",
+    MAX(devicetime) AS "Last Attempt"
+FROM events
+WHERE LOGSOURCETYPENAME(devicetype) = 'VPN' 
+    AND eventid = 'authentication_failure'
+GROUP BY sourceip, username
+HAVING COUNT(*) >= 5
+LAST 10 MINUTES
+
+-- Offense Rule Configuration (apply in QRadar Rule Wizard):
+-- Rule Condition: when at least 5 events are seen with the same 
+--       Source IP in 10 minutes, matching "VPN Authentication Failure"
+-- Test: AND NOT when source IP is in reference set "Known_Office_IPs"
+-- Response: Create new Offense, Severity = 7 (High), Category = Authentication
+-- Offense Naming: "VPN_Brute_Force_from_{{sourceip}}"
+-- Note: Successful login after this pattern (within next 15 min) should
+--       auto-escalate to Critical — indicates possible successful breach
