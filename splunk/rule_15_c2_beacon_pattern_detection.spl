@@ -1,0 +1,36 @@
+# ============================================
+# Rule Name: C2 Beacon Pattern Detection (Malleable C2 Profile)
+# MITRE ATT&CK: T1071.001 - Application Layer Protocol: Web Protocols / T1008 - Fallback Channels
+# Severity: Critical
+# Data Source: Proxy/Firewall HTTP logs (index=web_proxy)
+# Description: Attackers using Cobalt Strike with a Malleable C2
+#              Profile disguise traffic as legitimate Amazon/Google
+#              requests. This rule detects the underlying beaconing
+#              PATTERN (regular time intervals, consistent payload
+#              size) rather than relying on domain reputation, since
+#              the domain itself may appear benign.
+# ============================================
+
+index=web_proxy (dest_domain="*.amazonaws.com" OR dest_domain="*.google.com" OR dest_domain="*.googleapis.com")
+| sort src_ip, _time
+| streamstats current=f last(_time) as prev_time by src_ip, dest_domain
+| eval interval_seconds=_time-prev_time
+| where isnotnull(interval_seconds)
+| stats count as beacon_count, 
+        avg(interval_seconds) as avg_interval, 
+        stdev(interval_seconds) as interval_stdev,
+        avg(bytes_out) as avg_payload_size
+        by src_ip, dest_domain
+| eval jitter_ratio=round(interval_stdev/avg_interval, 3)
+| where beacon_count >= 10 AND jitter_ratio < 0.15
+| eval severity="Critical"
+| eval alert_name="Possible_C2_Beacon_Malleable_Profile"
+| table src_ip, dest_domain, beacon_count, avg_interval, jitter_ratio, avg_payload_size, severity, alert_name
+| sort -beacon_count
+
+# Alert Trigger Condition: Number of results > 0
+# Alert Frequency: Run every 15 minutes
+# Action: Telegram + Email + Immediate XDR host isolation trigger
+# Note: Low jitter_ratio (<0.15) = highly regular interval = beaconing
+#       behavior, NOT normal human/application browsing traffic.
+#       Directly supports Bend 20 (Cobalt Strike Malleable C2 testing).
