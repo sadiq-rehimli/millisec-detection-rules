@@ -1,0 +1,37 @@
+# ============================================
+# Rule Name: WAF - Excessive 401/403 Responses (Scanning/Brute Force)
+# MITRE ATT&CK: T1595 - Active Scanning / T1110 - Brute Force
+# Severity: Dynamic (calculated via risk_score)
+# Data Source: Sucuri WAF logs (index=waf)
+# Description: Detects source IPs generating an abnormal volume of
+#              401 (Unauthorized) or 403 (Forbidden) responses within
+#              a short window, indicating credential brute forcing,
+#              directory enumeration, or automated scanning activity.
+#              Known vulnerability scanner IPs (Nessus/Acunetix) and
+#              whitelisted monitoring tools are excluded to reduce
+#              false positives.
+# ============================================
+
+index=waf (status=401 OR status=403)
+| where NOT [| inputlookup authorized_scanner_ips.csv | fields src_ip]
+| bucket _time span=5m
+| stats count as error_count, 
+        dc(uri_path) as unique_paths_tried,
+        values(status) as status_codes,
+        values(country) as source_country
+        by _time, src_ip
+| eval path_risk=case(unique_paths_tried>=10, 30, unique_paths_tried>=5, 15, true(), 5)
+| eval volume_risk=case(error_count>=50, 50, error_count>=20, 30, error_count>=10, 15, true(), 0)
+| eval geo_risk=if(match(source_country, "AM"), 20, 0)
+| eval risk_score=path_risk + volume_risk + geo_risk
+| where risk_score >= 30
+| eval severity=case(risk_score>=70, "Critical", risk_score>=50, "High", true(), "Medium")
+| eval alert_name="WAF_Excessive_Auth_Errors"
+| table _time, src_ip, error_count, unique_paths_tried, status_codes, source_country, risk_score, severity, alert_name
+| sort -risk_score
+
+# Alert Trigger Condition: Number of results > 0
+# Alert Frequency: Run every 5 minutes
+# Action: Auto-block via Sucuri API for 15 min (per Bend 10 requirement) + Telegram notification
+# Exclusion: authorized_scanner_ips.csv must contain Nessus/Acunetix IPs (see Bend 19)
+# Note: Country "AM" (Armenia) adds geo_risk per company policy (Bend 10 country-based block)
