@@ -1,0 +1,26 @@
+# ============================================
+# Rule Name: Brute Force Detection - AD Login
+# MITRE ATT&CK: T1110.001 - Brute Force: Password Guessing
+# Severity: High
+# Data Source: Windows Security Event Log (EventCode=4625)
+# Description: Detects 5 or more failed login attempts for the
+#              same user account within a 5-minute window,
+#              indicating a potential brute force attack.
+# ============================================
+
+index=wineventlog EventCode=4625
+| bucket _time span=5m
+| stats count as failed_attempts, 
+        values(src_ip) as source_ips, 
+        values(dest) as target_host 
+        by _time, Account_Name
+| where failed_attempts >= 5
+| eval severity="High"
+| eval alert_name="Brute_Force_AD_Login_Detected"
+| table _time, Account_Name, failed_attempts, source_ips, target_host, severity, alert_name
+| sort -failed_attempts
+
+# Alert Trigger Condition: Number of results > 0
+# Alert Frequency: Run every 5 minutes
+# Action: Send to Telegram webhook / Email
+# Throttling: Suppress for 15 min per Account_Name (avoid alert spam)
