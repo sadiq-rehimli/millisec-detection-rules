@@ -1,0 +1,29 @@
+-- ============================================
+-- Rule Name: New User Account Created on Windows Server
+-- MITRE ATT&CK: T1136.001 - Create Account: Local Account
+-- Severity: Medium (escalates if followed by group membership change)
+-- Data Source: Windows Security Event Log (EventID=4720) via WinCollect
+-- Description: Detects creation of a new local or domain user account
+--              on monitored Windows Servers. Per Bend 15 requirement,
+--              this is a direct example rule specified in the project
+--              document — new accounts must be tracked in the Offense
+--              tab for SOC visibility, since attackers commonly create
+--              backdoor accounts to maintain persistence.
+-- ============================================
+
+SELECT 
+    sourceip AS "Source IP",
+    username AS "Performed By",
+    "Target Username" AS "New Account Created",
+    devicetime AS "Event Time",
+    logsourcename(logsourceid) AS "Log Source"
+FROM events
+WHERE eventid = '4720'
+    AND LOGSOURCETYPENAME(devicetype) = 'Microsoft Windows Security Event Log'
+LAST 1 HOURS
+
+-- Offense Rule Configuration (apply in QRadar Rule Wizard):
+-- Rule Condition: when the event matches "EventID 4720 - A user account was created"
+-- Test: AND NOT when the source user is in reference set "Authorized_Provisioning_Accounts"
+-- Response: Create new Offense, Severity = 5 (Medium), Category = Account Management
+-- Offense Naming: "New_Account_Created_on_{{devicename}}"
