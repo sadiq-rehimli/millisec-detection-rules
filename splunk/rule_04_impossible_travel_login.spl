@@ -1,0 +1,29 @@
+# ============================================
+# Rule Name: Impossible Travel - Geographically Anomalous Login
+# MITRE ATT&CK: T1078 - Valid Accounts
+# Severity: High
+# Data Source: VPN / Windows Security Event Log (EventCode=4624) with GeoIP lookup
+# Description: Detects successful logins from the same account
+#              occurring from two geographically distant locations
+#              within a time window that would be physically
+#              impossible to travel between.
+# ============================================
+
+index=vpn_logs OR index=wineventlog EventCode=4624
+| iplocation src_ip
+| eval lat_lon=lat.",".lon
+| stats earliest(_time) as first_seen, latest(_time) as last_seen, 
+        values(Country) as countries, values(lat_lon) as locations, 
+        dc(Country) as country_count 
+        by Account_Name
+| where country_count > 1
+| eval time_diff_minutes=round((last_seen-first_seen)/60, 2)
+| where time_diff_minutes < 120
+| eval severity="High"
+| eval alert_name="Impossible_Travel_Login_Detected"
+| table Account_Name, countries, first_seen, last_seen, time_diff_minutes, severity, alert_name
+
+# Alert Trigger Condition: Number of results > 0
+# Alert Frequency: Run every 10 minutes
+# Action: Send to Telegram webhook / Email + Force MFA re-authentication
+# Note: Requires GeoIP lookup configured in Splunk (iplocation command)
