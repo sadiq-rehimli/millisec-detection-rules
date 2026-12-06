@@ -1,0 +1,44 @@
+# ============================================
+# Rule Name: Honeypot (T-Pot) Interaction Detected
+# MITRE ATT&CK: T1595.002 - Active Scanning: Vulnerability Scanning
+# Severity: High (escalates to Critical on cross-system correlation)
+# Data Source: T-Pot logs (index=tpot) - Cowrie SSH honeypot + Nginx deception
+# Description: Detects any attacker interaction with the honeypot
+#              environment. Since legitimate traffic should never
+#              reach T-Pot (only malicious requests are redirected
+#              here via reverse proxy), ANY hit is treated as
+#              confirmed malicious activity with zero false-positive
+#              tolerance. Severity escalates automatically if the
+#              same source IP is later seen probing Mail Server or
+#              Active Directory (lateral movement indicator).
+# ============================================
+
+index=tpot
+| stats count as interaction_count,
+        values(dest_port) as ports_touched,
+        values(honeypot_type) as honeypot_sensor,
+        values(username) as attempted_usernames,
+        values(password) as attempted_passwords,
+        values(country) as source_country,
+        earliest(_time) as first_seen,
+        latest(_time) as last_seen
+        by src_ip
+| eval severity="High"
+| eval alert_name="Honeypot_Interaction_Detected"
+# ---- Correlation check: did this IP later hit Mail Server or AD? ----
+| join type=left src_ip
+    [search (index=mail_logs OR index=wineventlog EventCode=4624 OR EventCode=4625)
+     | stats count as followup_attempts by src_ip]
+| eval severity=if(isnotnull(followup_attempts) AND followup_attempts>0, "Critical", severity)
+| eval alert_name=if(isnotnull(followup_attempts) AND followup_attempts>0, 
+                      "Honeypot_To_Critical_Asset_Correlation", alert_name)
+| table src_ip, interaction_count, ports_touched, honeypot_sensor, attempted_usernames, 
+        attempted_passwords, source_country, first_seen, last_seen, followup_attempts, severity, alert_name
+| sort -severity, -interaction_count
+
+# Alert Trigger Condition: Number of results > 0 (real-time search recommended)
+# Alert Frequency: Run every 5 minutes
+# Action: Auto-export src_ip every 30 min -> push to Sucuri WAF blocklist (per Bend 11)
+# Escalation Rule (mandatory per Bend 11): if followup_attempts > 0, 
+#   this MUST fire as a separate HIGH/CRITICAL alert — T-Pot IP later
+#   touching Mail Server or AD is treated as active lateral movement.
