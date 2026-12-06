@@ -1,0 +1,22 @@
+# ============================================
+# Rule Name: Malicious Email Attachment Blocked
+# MITRE ATT&CK: T1566.001 - Phishing: Spearphishing Attachment
+# Severity: Medium
+# Data Source: iRedMail / ESG (Proxmox Mail Gateway) logs
+# Description: Detects and reports blocked emails containing
+#              malicious or disallowed file attachments (.exe, .vbs,
+#              .bat, macro-enabled .docm files) at the email gateway.
+# ============================================
+
+index=mail_logs sourcetype="esg_mail_filter" action="quarantine" OR action="blocked"
+| rex field=file_name "(?<file_ext>\.[a-zA-Z0-9]+)$"
+| search file_ext IN (".exe", ".vbs", ".bat", ".docm", ".scr", ".js")
+| table _time, sender, recipient, file_name, file_ext, action, reason
+| eval severity="Medium"
+| eval alert_name="Malicious_Attachment_Blocked"
+| sort -_time
+
+# Alert Trigger Condition: Number of results > 0
+# Alert Frequency: Run every 15 minutes
+# Action: Send to Telegram webhook / Email (SOC notification)
+# Note: If sender is internal, treat as potential compromised account (escalate to High)
