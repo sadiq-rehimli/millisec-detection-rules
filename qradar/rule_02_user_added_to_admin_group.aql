@@ -1,0 +1,32 @@
+-- ============================================
+-- Rule Name: User Added to Administrator/Privileged Group
+-- MITRE ATT&CK: T1098 - Account Manipulation
+-- Severity: Critical
+-- Data Source: Windows Security Event Log (EventID=4728, 4732, 4756)
+-- Description: Detects when any account is added to a privileged
+--              security group (Domain Admins, Administrators,
+--              Enterprise Admins). Per Bend 15 requirement, this is
+--              the second direct example rule specified in the
+--              project document. Privilege escalation via group
+--              membership is a key persistence technique.
+-- ============================================
+
+SELECT 
+    sourceip AS "Source IP",
+    username AS "Performed By (Admin)",
+    "Target Username" AS "Account Added",
+    "Group Name" AS "Privileged Group",
+    devicetime AS "Event Time"
+FROM events
+WHERE eventid IN ('4728', '4732', '4756')
+    AND "Group Name" IN ('Domain Admins', 'Administrators', 'Enterprise Admins', 'Schema Admins')
+LAST 1 HOURS
+
+-- Offense Rule Configuration (apply in QRadar Rule Wizard):
+-- Rule Condition: when the event matches EventID 4728 OR 4732 OR 4756
+-- Test: AND when "Group Name" is one of (Domain Admins, Administrators, 
+--       Enterprise Admins, Schema Admins)
+-- Response: Create new Offense, Severity = 8 (Critical), Category = Privilege Escalation
+-- Offense Naming: "Privilege_Escalation_{{Target_Username}}_added_to_{{Group_Name}}"
+-- Note: Cross-reference with Splunk rule_02 — if both SIEMs flag the same
+--       event, this confirms high-fidelity detection and reduces false positive risk
