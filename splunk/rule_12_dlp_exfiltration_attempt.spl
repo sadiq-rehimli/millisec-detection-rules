@@ -1,0 +1,34 @@
+# ============================================
+# Rule Name: DLP - Sensitive Data Exfiltration Attempt
+# MITRE ATT&CK: T1048 - Exfiltration Over Alternative Protocol / T1052 - Exfiltration Over Physical Medium
+# Severity: High (Critical if destination is USB or unauthorized cloud storage)
+# Data Source: DLP / XDR Endpoint logs (index=dlp)
+# Description: Detects attempts to copy files matching sensitive data
+#              patterns (credit card numbers, FIN codes - per Bend 26
+#              regex rules) to a USB device, personal email, or
+#              unauthorized cloud storage (Google Drive, Dropbox).
+#              Any confirmed match triggers an automatic P1 ticket
+#              per Bend 26 requirement.
+# ============================================
+
+index=dlp action IN ("block", "detect")
+| eval exfil_vector=case(
+    destination_type="usb", "USB_Removable_Media",
+    destination_type="cloud_upload", "Unauthorized_Cloud_Storage",
+    destination_type="personal_email", "Personal_Webmail",
+    true(), "Other")
+| eval data_type_matched=case(
+    match(matched_pattern, "(?i)credit.?card|\\d{4}-\\d{4}-\\d{4}-\\d{4}"), "Credit_Card_Number",
+    match(matched_pattern, "(?i)fin.?code"), "FIN_Code",
+    true(), "Unclassified_Sensitive_Data")
+| stats count as attempt_count, values(file_name) as files_involved by user, host, exfil_vector, data_type_matched, action
+| eval severity=if(action="block", "High", "Critical")
+| eval alert_name="Data_Exfiltration_Attempt"
+| table _time, user, host, exfil_vector, data_type_matched, files_involved, attempt_count, action, severity, alert_name
+| sort -severity
+
+# Alert Trigger Condition: Number of results > 0 (real-time)
+# Alert Frequency: Continuous / every 1 minute
+# Action: Immediate HIGH alert + Auto-create P1 Service Desk ticket (per Bend 26)
+# Note: action="detect" (not blocked) means DLP policy failed to stop it —
+#       escalate to Critical and investigate DLP configuration immediately.
