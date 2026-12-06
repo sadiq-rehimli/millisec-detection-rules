@@ -1,0 +1,28 @@
+-- ============================================
+-- Rule Name: Windows Security Event Log Cleared
+-- MITRE ATT&CK: T1070.001 - Indicator Removal: Clear Windows Event Logs
+-- Severity: Critical
+-- Data Source: Windows Security Event Log (EventID=1102)
+-- Description: Detects when the Windows Security Event Log is cleared.
+--              This is a classic anti-forensics / cover-tracks technique
+--              used by attackers after completing malicious activity
+--              on a server to erase evidence of their actions.
+-- ============================================
+
+SELECT 
+    sourceip AS "Source IP",
+    username AS "Performed By",
+    devicetime AS "Event Time",
+    logsourcename(logsourceid) AS "Affected Server"
+FROM events
+WHERE eventid = '1102'
+LAST 1 HOURS
+
+-- Offense Rule Configuration (apply in QRadar Rule Wizard):
+-- Rule Condition: when the event matches "EventID 1102 - The audit log was cleared"
+-- Test: no exclusions — this should NEVER happen under normal operations
+-- Response: Create new Offense, Severity = 9 (Critical), Category = Anti-Forensics
+-- Offense Naming: "CRITICAL_Event_Log_Cleared_on_{{devicename}}"
+-- Note: Zero tolerance rule. Legitimate log rotation does not clear logs
+--       this way. Immediately cross-check PAM session logs (Bend 25) for
+--       who was connected to this server at the time.
