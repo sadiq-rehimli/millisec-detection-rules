@@ -1,0 +1,30 @@
+# ============================================
+# Rule Name: PAM Bypass Attempt - Direct RDP/SSH to Critical Server
+# MITRE ATT&CK: T1021 - Remote Services / T1562.001 - Disable or Modify Tools
+# Severity: Critical
+# Data Source: Firewall logs (index=firewall) + PAM session logs (index=pam)
+# Description: Per Bend 25, all critical servers (DC, Mail, Web) must
+#              be accessed ONLY through the PAM server IP. Firewall
+#              rules block direct RDP (3389) / SSH (22) from any other
+#              source. This rule detects any firewall DENY event for
+#              these ports that did NOT originate from the known PAM
+#              server IP — meaning someone is actively attempting to
+#              bypass the Zero Trust access control.
+# ============================================
+
+index=firewall action=denied (dest_port=3389 OR dest_port=22)
+| lookup critical_servers.csv dest_ip OUTPUT is_critical_server
+| where is_critical_server="true"
+| lookup pam_server_ip.csv src_ip OUTPUT is_pam_server
+| where isnull(is_pam_server) OR is_pam_server!="true"
+| stats count as bypass_attempts, values(dest_port) as ports_tried by src_ip, dest_ip
+| eval severity="Critical"
+| eval alert_name="PAM_Bypass_Attempt_Direct_Access"
+| table src_ip, dest_ip, ports_tried, bypass_attempts, severity, alert_name
+| sort -bypass_attempts
+
+# Alert Trigger Condition: Number of results > 0
+# Alert Frequency: Run every 2 minutes
+# Action: Immediate Telegram + Email + auto-create P1 Service Desk ticket
+# Note: Zero tolerance — per Zero Trust model (Bend 25), there is no
+#       legitimate reason for this traffic pattern to exist.
