@@ -1,0 +1,26 @@
+# ============================================
+# Rule Name: Lateral Movement - Suspicious Admin Share Access
+# MITRE ATT&CK: T1021.002 - SMB/Windows Admin Shares
+# Severity: High
+# Data Source: Sysmon Event ID 3 (Network Connection) + Windows Security 5140
+# Description: Detects a single source host connecting to administrative
+#              shares (C$, ADMIN$, IPC$) on multiple distinct destination
+#              hosts within a short time window — a classic lateral
+#              movement pattern used after initial compromise to spread
+#              across the domain (e.g., via PsExec, WMI, or manual net use).
+# ============================================
+
+index=wineventlog EventCode=5140 (Share_Name="\\\\*\\C$" OR Share_Name="\\\\*\\ADMIN$" OR Share_Name="\\\\*\\IPC$")
+| bucket _time span=10m
+| stats dc(dest) as distinct_hosts_touched, values(dest) as hosts, values(Share_Name) as shares by _time, src_ip, Account_Name
+| where distinct_hosts_touched >= 3
+| eval severity="High"
+| eval alert_name="Lateral_Movement_Admin_Share_Access"
+| table _time, src_ip, Account_Name, distinct_hosts_touched, hosts, shares, severity, alert_name
+| sort -distinct_hosts_touched
+
+# Alert Trigger Condition: Number of results > 0
+# Alert Frequency: Run every 10 minutes
+# Action: Telegram + Email + flag account for PAM session review (Bend 25)
+# Note: Correlate with rule_09 (XDR/Sysmon injection) — if both fire for
+#       the same account within 30 min, escalate to Critical (active intrusion)
