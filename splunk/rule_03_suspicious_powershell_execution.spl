@@ -1,0 +1,23 @@
+# ============================================
+# Rule Name: Suspicious PowerShell Execution
+# MITRE ATT&CK: T1059.001 - Command and Scripting Interpreter: PowerShell
+# Severity: High
+# Data Source: Sysmon Event ID 1 (Process Creation) / PowerShell Event ID 4104
+# Description: Detects PowerShell execution with encoded commands,
+#              download cradles, or obfuscation techniques commonly
+#              used by attackers to bypass detection and execute
+#              malicious scripts in memory.
+# ============================================
+
+index=sysmon EventCode=1 Image="*powershell.exe"
+| regex CommandLine="(?i)(-enc|-encodedcommand|downloadstring|invoke-expression|iex|-nop|-w hidden|bypass|frombase64string)"
+| table _time, host, User, CommandLine, ParentImage, ParentCommandLine
+| eval severity="High"
+| eval alert_name="Suspicious_PowerShell_Execution"
+| sort -_time
+
+# Alert Trigger Condition: Number of results > 0
+# Alert Frequency: Run every 5 minutes
+# Action: Send to Telegram webhook / Email + Auto-create Service Desk ticket
+# Note: Cross-reference with XDR logs — if XDR did not block this,
+#       escalate as potential EDR bypass (see Bend 20)
