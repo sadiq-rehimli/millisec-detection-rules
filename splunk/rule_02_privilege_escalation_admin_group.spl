@@ -1,0 +1,25 @@
+# ============================================
+# Rule Name: Privilege Escalation - Admin Group Membership Change
+# MITRE ATT&CK: T1098 - Account Manipulation
+# Severity: Critical
+# Data Source: Windows Security Event Log (EventCode=4728, 4732, 4756)
+# Description: Detects when a user account is added to a
+#              privileged security group (e.g., Domain Admins,
+#              Administrators). This is a common post-exploitation
+#              technique used to maintain persistent access.
+# ============================================
+
+index=wineventlog (EventCode=4728 OR EventCode=4732 OR EventCode=4756)
+| eval group_name=coalesce(Group_Name, Target_Group_Name)
+| search group_name IN ("Domain Admins", "Administrators", "Enterprise Admins", "Schema Admins")
+| table _time, EventCode, Account_Name, Subject_Account_Name, group_name, Caller_Computer_Name
+| rename Subject_Account_Name as performed_by, Account_Name as added_user
+| eval severity="Critical"
+| eval alert_name="Privilege_Escalation_Admin_Group_Change"
+| sort -_time
+
+# Alert Trigger Condition: Number of results > 0
+# Alert Frequency: Run every 5 minutes (real-time preferred)
+# Action: Send to Telegram webhook / Email + Auto-create Service Desk ticket
+# Note: Any match here should be treated as HIGH priority investigation,
+#       cross-check with Canarytoken alerts (Bend 11) and PAM session logs (Bend 25)
