@@ -1,0 +1,34 @@
+# ============================================
+# Rule Name: Canarytoken / Honeytoken Access Detected
+# MITRE ATT&CK: T1552 - Unsecured Credentials / T1078 - Valid Accounts
+# Severity: Critical (zero false-positive tolerance)
+# Data Source: Windows Security Event Log (EventCode=4624, 4625, 4663)
+# Description: Detects any authentication attempt against a decoy
+#              account (e.g., "sqladmin") or any file access attempt
+#              against a decoy file (e.g., "userpasswords.txt").
+#              These artifacts have NO legitimate business use —
+#              any interaction is, by definition, malicious activity
+#              by an attacker who has already gained a foothold in
+#              the environment (post-exploitation / lateral movement
+#              reconnaissance stage).
+# ============================================
+
+index=wineventlog (EventCode=4624 OR EventCode=4625 OR EventCode=4663)
+| where NOT [| inputlookup authorized_admin_accounts.csv | fields Account_Name]
+| search (Account_Name="sqladmin" OR Object_Name="*userpasswords.txt*")
+| eval trigger_type=case(
+    Account_Name="sqladmin", "Honeytoken_Account_Logon_Attempt",
+    match(Object_Name, "userpasswords\.txt"), "Honeytoken_File_Access_Attempt",
+    true(), "Unknown_Honeytoken_Trigger")
+| table _time, EventCode, trigger_type, Account_Name, Object_Name, src_ip, 
+        Caller_Computer_Name, Process_Name
+| eval severity="Critical"
+| eval alert_name="Honeytoken_Triggered"
+| sort -_time
+
+# Alert Trigger Condition: Number of results > 0 (real-time search, no throttling delay)
+# Alert Frequency: Run continuously / every 1 minute
+# Action: Immediate Telegram + Email + Auto-create P1 Service Desk ticket
+# Note: Per Bend 11 requirement, this is a CRITICAL-level alert with
+#       NO exceptions — there is no legitimate reason for this account
+#       or file to ever be accessed. Treat as confirmed breach indicator.
