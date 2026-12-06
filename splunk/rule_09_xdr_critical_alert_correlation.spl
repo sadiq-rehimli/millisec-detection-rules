@@ -1,0 +1,32 @@
+# ============================================
+# Rule Name: XDR Critical Alert Correlation with Process Anomaly
+# MITRE ATT&CK: T1055 - Process Injection / T1562 - Impair Defenses
+# Severity: Critical
+# Data Source: Bitdefender XDR logs (index=xdr) + Sysmon (index=sysmon)
+# Description: Correlates XDR-reported detections with raw Sysmon
+#              telemetry (Event ID 8 - CreateRemoteThread, Event ID 10
+#              - Process Access) to catch cases where XDR either
+#              missed or only partially flagged a malicious process.
+#              If Sysmon shows memory injection activity on a host
+#              with NO corresponding XDR block action within 2 minutes,
+#              this is treated as a potential EDR bypass (per Bend 20).
+# ============================================
+
+index=sysmon (EventCode=8 OR EventCode=10)
+| eval injection_indicator=if(EventCode=8, "CreateRemoteThread", "ProcessAccess_GrantedAccess")
+| table _time, host, SourceImage, TargetImage, GrantedAccess, injection_indicator
+| join type=left host
+    [search index=xdr action=blocked earliest=-5m
+     | stats count as xdr_block_count by host]
+| eval severity=if(isnull(xdr_block_count) OR xdr_block_count=0, "Critical", "Medium")
+| eval alert_name=if(isnull(xdr_block_count) OR xdr_block_count=0,
+                      "Possible_XDR_Bypass_Memory_Injection",
+                      "XDR_Blocked_Injection_Attempt")
+| table _time, host, SourceImage, TargetImage, injection_indicator, xdr_block_count, severity, alert_name
+| sort -_time
+
+# Alert Trigger Condition: Number of results > 0
+# Alert Frequency: Run every 2 minutes
+# Action: If severity=Critical -> Immediate Telegram + Email + PAM session termination trigger (Bend 25)
+# Note: This rule directly supports Bend 20 (Cobalt Strike bypass testing) —
+#       validates whether Sysmon-based threat hunting catches what XDR misses.
