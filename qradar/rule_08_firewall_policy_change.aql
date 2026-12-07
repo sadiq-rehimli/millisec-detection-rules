@@ -1,0 +1,30 @@
+-- ============================================
+-- Rule Name: Critical Server Firewall Policy Modified
+-- MITRE ATT&CK: T1562.004 - Impair Defenses: Disable or Modify System Firewall
+-- Severity: Critical
+-- Data Source: Firewall logs (pfSense/OPNsense syslog via SC4S)
+-- Description: Detects any configuration change event on the
+--              network firewall protecting the DMZ/Server VLAN
+--              segmentation (Bend 23). Attackers who gain admin
+--              access often modify firewall rules to open pathways
+--              for lateral movement or data exfiltration.
+-- ============================================
+
+SELECT 
+    sourceip AS "Admin Source IP",
+    username AS "Performed By",
+    "Config Change Type" AS "Change Type",
+    devicetime AS "Event Time"
+FROM events
+WHERE LOGSOURCETYPENAME(devicetype) = 'pfSense' 
+    AND eventid IN ('config_change', 'rule_modified', 'rule_deleted')
+LAST 1 HOURS
+
+-- Offense Rule Configuration (apply in QRadar Rule Wizard):
+-- Rule Condition: when the event matches firewall config change categories
+-- Test: AND NOT when source IP matches reference set "PAM_Server_IP" 
+--       with username in "Authorized_Firewall_Admins"
+-- Response: Create new Offense, Severity = 9 (Critical), Category = Defense Evasion
+-- Offense Naming: "Firewall_Policy_Modified_by_{{username}}"
+-- Note: Zero Trust violation if change did not originate from PAM (Bend 25).
+--       Immediately verify against approved change management ticket.
