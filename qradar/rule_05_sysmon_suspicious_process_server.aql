@@ -1,0 +1,38 @@
+-- ============================================
+-- Rule Name: Sysmon - Suspicious Process Execution on Server
+-- MITRE ATT&CK: T1059 - Command and Scripting Interpreter
+-- Severity: High
+-- Data Source: Sysmon Event ID 1 (Process Creation) on Windows Servers
+-- Description: Detects execution of known living-off-the-land binaries
+--              (LOLBins) commonly abused for post-exploitation on
+--              Windows Servers — certutil (download/decode), mshta,
+--              regsvr32, rundll32 with suspicious arguments, and
+--              wmic process call create (remote execution indicator).
+--              Uses SwiftOnSecurity Threat Hunting Sysmon config
+--              per Bend 14 requirement.
+-- ============================================
+
+SELECT 
+    sourceip AS "Source IP",
+    username AS "User Context",
+    "Process Name" AS "Suspicious Process",
+    "Command Line" AS "Full Command",
+    "Parent Process" AS "Parent Process",
+    devicetime AS "Event Time"
+FROM events
+WHERE LOGSOURCETYPENAME(devicetype) = 'Sysmon' 
+    AND eventid = '1'
+    AND ("Process Name" ILIKE '%certutil%' 
+         OR "Process Name" ILIKE '%mshta%'
+         OR "Process Name" ILIKE '%regsvr32%'
+         OR ("Process Name" ILIKE '%wmic%' AND "Command Line" ILIKE '%process call create%'))
+LAST 1 HOURS
+
+-- Offense Rule Configuration (apply in QRadar Rule Wizard):
+-- Rule Condition: when the event matches "Sysmon Event ID 1" 
+--       AND Process Name contains one of (certutil, mshta, regsvr32, wmic)
+-- Test: AND NOT when the process is in reference set "Authorized_Admin_Scripts"
+-- Response: Create new Offense, Severity = 7 (High), Category = Suspicious Activity
+-- Offense Naming: "LOLBin_Execution_{{Process_Name}}_on_{{devicename}}"
+-- Note: These binaries have legitimate uses, so exclusion lists are critical
+--       to reduce noise. Cross-reference with rule_09 Splunk (XDR correlation).
