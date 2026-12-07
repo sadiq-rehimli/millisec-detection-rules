@@ -1,0 +1,33 @@
+-- ============================================
+-- Rule Name: Server-Initiated Outbound Connection to Flagged IP
+-- MITRE ATT&CK: T1071 - Application Layer Protocol / T1105 - Ingress Tool Transfer
+-- Severity: Critical
+-- Data Source: Firewall/NIDS logs (Suricata via Bend 23) + OpenCTI feed
+-- Description: Windows Servers (DC, Mail, Web) should rarely, if ever,
+--              initiate outbound connections to arbitrary external IPs.
+--              This rule flags any outbound connection from a server
+--              in the Server VLAN to an IP address matching the
+--              OpenCTI malicious IP reference set (Bend 16), which is
+--              a strong indicator of C2 beaconing or data exfiltration.
+-- ============================================
+
+SELECT 
+    sourceip AS "Server IP (Source)",
+    destinationip AS "Flagged Destination IP",
+    destinationport AS "Destination Port",
+    devicetime AS "Event Time"
+FROM events
+WHERE LOGSOURCETYPENAME(devicetype) IN ('Suricata', 'Firewall')
+    AND sourceip IN (SELECT ip FROM REFERENCE_TABLE('Server_VLAN_IPs'))
+    AND destinationip IN (SELECT ip FROM REFERENCE_TABLE('OpenCTI_Malicious_IPs'))
+LAST 15 MINUTES
+
+-- Offense Rule Configuration (apply in QRadar Rule Wizard):
+-- Rule Condition: when the destination IP is in reference set 
+--       "OpenCTI_Malicious_IPs" (auto-populated via Bend 16 script)
+-- Test: AND when source IP is in reference set "Server_VLAN_IPs"
+-- Response: Create new Offense, Severity = 10 (Critical), Category = C2 Communication
+-- Offense Naming: "Possible_C2_Communication_{{sourceip}}_to_{{destinationip}}"
+-- Note: This is the highest-fidelity rule in the set — a server reaching
+--       a CTI-confirmed malicious IP (confidence >80, per Bend 16) with
+--       NO legitimate business reason is near-certain compromise.
