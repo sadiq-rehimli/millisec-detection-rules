@@ -1,0 +1,27 @@
+# ============================================
+# Rule Name: Unauthorized Intranet Access Attempt (Non-VPN Source)
+# MITRE ATT&CK: T1190 - Exploit Public-Facing Application / T1133 - External Remote Services
+# Severity: Critical
+# Data Source: Nginx Reverse Proxy logs (index=web_api)
+# Description: Per Bend 4, the intranet subdomain (intranet.millisec.net)
+#              must ONLY be reachable via VPN. Any request to the
+#              intranet host coming from a source IP that is NOT in
+#              the known VPN IP range is a direct policy violation and
+#              a potential attempt to bypass network segmentation.
+# ============================================
+
+index=web_api host="intranet.millisec.net"
+| lookup vpn_ip_range.csv src_ip OUTPUT is_vpn_source
+| where isnull(is_vpn_source) OR is_vpn_source!="true"
+| table _time, src_ip, uri_path, http_method, status, user_agent, country
+| eval severity="Critical"
+| eval alert_name="Unauthorized_Intranet_Access_Attempt_NonVPN"
+| sort -_time
+
+# Alert Trigger Condition: Number of results > 0 (real-time)
+# Alert Frequency: Run every 1 minute
+# Action: Immediate Telegram + Email + Auto-block src_ip via WAF (Bend 10)
+#         + Auto-create P1 Service Desk ticket
+# Note: Zero tolerance per Bend 4 requirement — intranet must be
+#       completely inaccessible from public internet. Any hit here
+#       means network segmentation (VPN gating) has been bypassed.
