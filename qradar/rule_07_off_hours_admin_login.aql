@@ -1,0 +1,34 @@
+-- ============================================
+-- Rule Name: Off-Hours Privileged Account Login
+-- MITRE ATT&CK: T1078 - Valid Accounts
+-- Severity: Medium (escalates to High if combined with other anomalies)
+-- Data Source: Windows Security Event Log (EventID=4624, Logon Type 2/10)
+-- Description: Detects successful interactive or RDP logins by
+--              privileged accounts (Domain Admins group members)
+--              occurring outside normal business hours (e.g., before
+--              07:00 or after 20:00, and all day on weekends). Not
+--              inherently malicious, but a strong behavioral anomaly
+--              indicator worth correlating with other signals.
+-- ============================================
+
+SELECT 
+    sourceip AS "Source IP",
+    username AS "Admin Account",
+    "Logon Type" AS "Logon Type",
+    devicetime AS "Login Time",
+    logsourcename(logsourceid) AS "Target Server"
+FROM events
+WHERE eventid = '4624'
+    AND "Logon Type" IN ('2', '10')
+    AND username IN (SELECT username FROM REFERENCE_TABLE('Domain_Admins_Accounts'))
+    AND (HOUR(devicetime) < 7 OR HOUR(devicetime) > 20 OR DAYOFWEEK(devicetime) IN (1,7))
+LAST 1 HOURS
+
+-- Offense Rule Configuration (apply in QRadar Rule Wizard):
+-- Rule Condition: when the event matches EventID 4624, Logon Type 2 or 10
+-- Test: AND when username is in reference set "Domain_Admins_Accounts"
+--       AND when the event time falls outside business hours (custom function)
+-- Response: Create new Offense, Severity = 5 (Medium), Category = Anomalous Access
+-- Offense Naming: "Off_Hours_Admin_Login_{{username}}_on_{{devicename}}"
+-- Note: Correlate with PAM session logs (Bend 25) — if no corresponding
+--       scheduled maintenance ticket exists, escalate to High severity.
