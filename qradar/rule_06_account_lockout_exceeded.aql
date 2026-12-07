@@ -1,0 +1,33 @@
+-- ============================================
+-- Rule Name: Multiple Account Lockouts Detected
+-- MITRE ATT&CK: T1110 - Brute Force
+-- Severity: High
+-- Data Source: Windows Security Event Log (EventID=4740)
+-- Description: Detects when multiple distinct user accounts are
+--              locked out within a short time window on the same
+--              Domain Controller. Per Bend 3 GPO policy (5 failed
+--              attempts = 15 min lockout), a spike in lockouts
+--              across many accounts suggests a password spraying
+--              attack rather than a single targeted brute force.
+-- ============================================
+
+SELECT 
+    sourceip AS "Source IP",
+    "Target Username" AS "Locked Account",
+    COUNT(DISTINCT "Target Username") AS "Distinct Accounts Locked",
+    devicetime AS "Event Time"
+FROM events
+WHERE eventid = '4740'
+GROUP BY sourceip
+HAVING COUNT(DISTINCT "Target Username") >= 3
+LAST 15 MINUTES
+
+-- Offense Rule Configuration (apply in QRadar Rule Wizard):
+-- Rule Condition: when at least 3 distinct "Target Username" values 
+--       are locked out (EventID 4740) from the same source within 15 min
+-- Test: no exclusions — this pattern has no legitimate explanation
+-- Response: Create new Offense, Severity = 7 (High), Category = Authentication
+-- Offense Naming: "Password_Spray_Suspected_from_{{sourceip}}"
+-- Note: This differs from rule_04 (single-account VPN brute force) —
+--       here the attack targets MANY accounts with likely few password
+--       guesses each, evading single-account lockout/alert thresholds.
