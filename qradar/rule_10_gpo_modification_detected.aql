@@ -1,0 +1,34 @@
+-- ============================================
+-- Rule Name: Group Policy Object (GPO) Modified or Deleted
+-- MITRE ATT&CK: T1484.001 - Domain Policy Modification: Group Policy Modification
+-- Severity: Critical
+-- Data Source: Windows Security Event Log (EventID=5136, 5137, 5141)
+-- Description: Detects changes to Active Directory Group Policy
+--              Objects — the security-hardening GPOs configured in
+--              Bend 3 (password policy, PowerShell restrictions, USB
+--              blocking, etc.). Attackers with domain admin access
+--              commonly weaken GPO security settings to facilitate
+--              further compromise (e.g., disabling Credential Guard,
+--              re-enabling RDP for all users).
+-- ============================================
+
+SELECT 
+    sourceip AS "Source IP",
+    username AS "Performed By",
+    "Object Name" AS "GPO Name",
+    eventid AS "Change Type (5136=Modified/5137=Created/5141=Deleted)",
+    devicetime AS "Event Time"
+FROM events
+WHERE eventid IN ('5136', '5137', '5141')
+    AND "Object Class" = 'groupPolicyContainer'
+LAST 1 HOURS
+
+-- Offense Rule Configuration (apply in QRadar Rule Wizard):
+-- Rule Condition: when the event matches EventID 5136, 5137, or 5141
+-- Test: AND when "Object Class" equals "groupPolicyContainer"
+--       AND NOT when username is in reference set "Authorized_GPO_Admins"
+-- Response: Create new Offense, Severity = 9 (Critical), Category = Policy Tampering
+-- Offense Naming: "GPO_{{eventid}}_Modification_by_{{username}}"
+-- Note: Any unauthorized GPO change is a direct attack on the hardening
+--       baseline established in Bend 3. Immediately diff the GPO against
+--       its last known-good backup (Bend 2) to identify what was changed.
