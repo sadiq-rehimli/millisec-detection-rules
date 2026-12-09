@@ -1,0 +1,26 @@
+# ============================================
+# Rule Name: Docker Container Sensitive File Access Attempt
+# MITRE ATT&CK: T1552.001 - Credentials In Files
+# OWASP Top 10: A05:2021 - Security Misconfiguration
+# Severity: High
+# Data Source: Docker container logs (index=docker)
+# Description: Detects attempts (inside container processes) to read
+#              sensitive files such as /etc/shadow, SSH private keys
+#              (id_rsa), AWS credential files, or .env files containing
+#              database passwords and API keys — typically occurring
+#              right after a successful reverse shell or RCE.
+# ============================================
+
+index=docker
+| regex _raw="(?i)(\/etc\/shadow|id_rsa|\.aws\/credentials|\.env\b|\/root\/\.ssh|docker\.sock)"
+| table _time, container_name, host, _raw
+| eval severity="High"
+| eval alert_name="OWASP_Docker_Sensitive_File_Access_Attempt"
+| eval owasp_category="A05:2021-Security_Misconfiguration"
+| sort -_time
+
+# Alert Trigger Condition: Number of results > 0
+# Alert Frequency: Run every 2 minutes
+# Action: Telegram + Email + Auto-create P1 Service Desk ticket
+# Note: docker.sock access attempt is especially critical — it can allow
+#       full container escape and host takeover (correlate with rule_21)
