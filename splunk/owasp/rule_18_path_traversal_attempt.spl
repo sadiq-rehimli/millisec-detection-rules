@@ -1,0 +1,25 @@
+# ============================================
+# Rule Name: Path Traversal Attack Detected
+# MITRE ATT&CK: T1083 - File and Directory Discovery
+# OWASP Top 10: A01:2021 - Broken Access Control
+# Severity: High
+# Data Source: Web API / Nginx access logs (index=web_api)
+# Description: Detects directory traversal attempts using "../"
+#              sequences and their URL-encoded variants (%2e%2e%2f,
+#              ..%5c) aimed at accessing files outside the web
+#              root (e.g., /etc/passwd, config files, .env).
+# ============================================
+
+index=web_api
+| regex uri_path="(?i)(\.\.\/|\.\.\\\\|%2e%2e%2f|%2e%2e%5c|\.\.%2f|\.\.%5c)"
+| table _time, src_ip, uri_path, http_method, status, user_agent
+| eval severity="High"
+| eval alert_name="OWASP_Path_Traversal_Attack_Detected"
+| eval owasp_category="A01:2021-Broken_Access_Control"
+| sort -_time
+
+# Alert Trigger Condition: Number of results > 0
+# Alert Frequency: Run every 5 minutes
+# Action: Auto-block src_ip via Sucuri WAF API (Bend 10) + Telegram/Email
+# Note: Pay special attention to requests targeting /admin, /wp-admin,
+#       /.env, /.git — these should also be redirected to Honeypot (Bend 11)
