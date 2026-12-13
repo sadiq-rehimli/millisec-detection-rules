@@ -3,7 +3,7 @@
 # MITRE ATT&CK: T1190 - Exploit Public-Facing Application
 # OWASP Top 10: A03:2021 - Injection
 # Severity: High
-# Data Source: Web API / Nginx access logs (index=web_api)
+# Data Source: Web/Docker access logs (index=web_logs)
 # Description: Detects common SQL injection payloads in URI
 #              parameters, such as UNION SELECT statements,
 #              boolean-based tautologies, time-based blind
@@ -12,7 +12,7 @@
 #              application per Bend 4/7 infrastructure.
 # ============================================
 
-index=web_api
+index=web_logs
 | regex uri_path="(?i)(union(\s+all)?\s+select|or\s+1\s*=\s*1|waitfor\s+delay|xp_cmdshell|sleep\(\d+\)|benchmark\()"
 | table _time, src_ip, uri_path, http_method, status, user_agent
 | eval severity="High"
@@ -24,3 +24,4 @@ index=web_api
 # Alert Frequency: Run every 5 minutes
 # Action: Auto-block src_ip via Sucuri WAF API (Bend 10) + Telegram/Email
 # Note: Cross-reference with WAF logs (rule_06) to confirm if WAF already blocked this
+# Changelog: index corrected from web_api to web_logs (matches actual Docker log destination)
